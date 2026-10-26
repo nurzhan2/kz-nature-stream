@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+data/consumed.jsonl
+data/pipeline_stats.json
