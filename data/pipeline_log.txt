@@ -1,0 +1,206 @@
+pipeline run 20261125-191453
+
+============================================================
+1. collect from iNaturalist API
+============================================================
+using existing raw_data.csv: 1200 rows
+
+============================================================
+2. kafka: producer -> topic -> consumer
+============================================================
+[producer]
+topic 'kz-inat-observations' already exists (3 partitions)
+published 1206 messages, failed 0 (run 20261125-191453)
+
+[consumer]
+listening on 'kz-inat-observations', 3 partitions, run 20261125-191453
+  consumed 200
+  consumed 400
+  consumed 600
+  consumed 800
+  consumed 1000
+  consumed 1200
+consumed 1206 messages, bad json 0, other runs skipped 2418
+
+
+============================================================
+3. pandera validation
+============================================================
+checked 1206 rows: valid 1200, invalid 6
+test rows sent: 6, caught by schema: 6, passed: 0
+
+invalid rows:
+   obs_id  is_test                                                                                                errors
+990000001     True                                      longitude: in_range(46.0, 88.0) | latitude: in_range(40.0, 56.0)
+990000002     True                                               quality_grade: isin(['research', 'needs_id', 'casual'])
+990000004     True positional_accuracy: greater_than_or_equal_to(0) | identifications_count: greater_than_or_equal_to(0)
+990000005     True                                                              row: created_at earlier than observed_on
+256990684     True                                                                              obs_id: field_uniqueness
+990000003     True                  row: created_at earlier than observed_on | observed_on: observed_on is in the future
+
+============================================================
+4. cleaning and transformation
+============================================================
+input: 1200 valid rows
+
+missing values before:
+                     missing   pct
+positional_accuracy      274  22.8
+license_code             198  16.5
+common_name              179  14.9
+time_observed_at          16   1.3
+iconic_taxon               8   0.7
+taxon_id                   8   0.7
+taxon_rank                 8   0.7
+taxon_name                 8   0.7
+introduced                 8   0.7
+threatened                 8   0.7
+
+duplicates removed: by id 0, same sighting twice 8
+filter (wild + accuracy <= 50 km): 1192 -> 1137
+
+groupby iconic_taxon:
+              obs  species  research_share  avg_ids  median_dist_km
+iconic_taxon                                                       
+Plantae       471      294            0.55     0.83          782.70
+Aves          375      138            0.90     1.33           35.60
+Insecta       118       95            0.26     0.92          484.90
+Fungi          81       52            0.26     0.31          714.50
+Mammalia       38       20            0.82     1.53          199.60
+Arachnida      31       27            0.36     1.26          427.70
+Unknown         7        1            0.00      0.0          745.70
+Mollusca        6        6            0.00      2.0          790.05
+Reptilia        4        3            1.00     1.75         2067.60
+Amphibia        3        2            0.33     1.67          796.80
+Animalia        2        2            0.00      0.0           13.85
+Chromista       1        1            1.00      1.0            3.70
+
+pivot month x group: (12, 12), melted back to long: (144, 3)
+
+============================================================
+5. sqlite load (two times to check idempotency)
+============================================================
+processed 1137, inserted 1137, rows in db now 1137
+processed 1137, inserted 0, rows in db now 1137
+rows in observations      1137
+distinct obs_id           1137
+duplicated obs_id         0
+rows in taxa              642
+obs without taxon         7
+points outside KZ box     0
+
+top groups:
+iconic_taxon  obs  research_share
+     Plantae  471            0.55
+        Aves  375            0.90
+     Insecta  118            0.26
+       Fungi   81            0.26
+    Mammalia   38            0.82
+   Arachnida   31            0.35
+
+threatened species in the data:
+                  name       common_name  obs
+       Alnus glutinosa      Common Alder   12
+          Pusa caspica      Caspian Seal    7
+     Aegypius monachus Cinereous Vulture    4
+Fraxinus pennsylvanica         Green Ash    2
+     Gypaetus barbatus   Bearded Vulture    2
+     Gyps himalayensis Himalayan Griffon    2
+      Prunus armeniaca           Apricot    1
+         Aythya ferina    Common Pochard    1
+     Aquila nipalensis      Steppe Eagle    1
+     Vanellus vanellus  Northern Lapwing    1
+
+load log:
+             run_at  processed  inserted  total_after
+2026-11-25T19:15:04       1137      1137         1137
+2026-11-25T19:15:04       1137         0         1137
+
+============================================================
+6. EDA
+============================================================
+shape: 1137 rows x 35 cols
+
+dtypes:
+str               11
+int64             10
+float64            7
+bool               5
+datetime64[us]     2
+
+numeric stats:
+                        count    mean      std    min    25%     50%      75%       max
+latitude               1137.0   46.33     3.79  40.66  43.23   43.63    50.29     54.89
+longitude              1137.0   70.90     8.34  50.22  68.55   73.16    76.94     84.24
+positional_accuracy     874.0  269.62  1975.94   1.00   4.00    9.00    60.75  44889.00
+dist_almaty_km         1137.0  665.14   695.60   0.60  13.80  564.40  1008.20   2133.90
+identifications_count  1137.0    1.01     0.94   0.00   0.00    1.00     1.00      6.00
+agreement_ratio        1137.0    0.69     0.46   0.00   0.00    1.00     1.00      1.00
+faves_count            1137.0    0.02     0.16   0.00   0.00    0.00     0.00      2.00
+upload_delay_days      1137.0    0.18     0.59   0.00   0.00    0.00     0.00      5.00
+
+quality_grade:
+quality_grade
+research    698
+needs_id    424
+casual       15
+
+top 10 species/taxa:
+common_name
+Box Elder             20
+Eurasian Magpie       19
+Great Tit             18
+Common Myna           13
+Black Poplar          12
+Common Alder          12
+House Sparrow         10
+Common Chaffinch       9
+Eurasian Blackbird     9
+Tuberous Pea           9
+
+top regions (from place_guess):
+region
+almaty                    357
+aktobe                    154
+karaganda                  74
+tselinograd                45
+suzakskiy                  43
+енбекшиказахский район     42
+aktau                      40
+тюлькубасский              40
+
+unique observers: 147, top observer share: 13.5%
+threatened taxa rows: 35, introduced: 50
+
+season x group (share of season):
+iconic_taxon  Amphibia  Animalia  Arachnida  Aves  Chromista  Fungi  Insecta  Mammalia  Mollusca  Plantae  Reptilia  Unknown
+season                                                                                                                      
+autumn            0.00      0.01       0.02  0.30        0.0   0.09     0.16      0.04      0.00     0.38      0.00     0.00
+spring            0.00      0.00       0.01  0.22        0.0   0.09     0.06      0.02      0.00     0.58      0.00     0.01
+summer            0.01      0.00       0.05  0.09        0.0   0.03     0.18      0.03      0.01     0.59      0.01     0.00
+winter            0.00      0.00       0.03  0.70        0.0   0.08     0.02      0.04      0.00     0.11      0.00     0.02
+
+within 50 km of Almaty: 43.2% of observations
+                obs  research  species
+dist_almaty_km                        
+near almaty     491      0.69      293
+rest of KZ      646      0.56      410
+
+saved 4 figures to figures/
+
+============================================================
+7. counts through the pipeline
+============================================================
+                stage  count
+   collected from API   1200
+   test records added      6
+   published to Kafka   1206
+  consumed from Kafka   1206
+      valid (pandera)   1200
+    invalid (pandera)      6
+  - of them test rows      6
+  - of them real rows      0
+       after cleaning   1137
+ inserted on 1st load   1137
+ inserted on 2nd load      0
+       rows in SQLite   1137

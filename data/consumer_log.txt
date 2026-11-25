@@ -1,0 +1,8 @@
+listening on 'kz-inat-observations', 3 partitions, run 20261125-191453
+  consumed 200
+  consumed 400
+  consumed 600
+  consumed 800
+  consumed 1000
+  consumed 1200
+consumed 1206 messages, bad json 0, other runs skipped 2418
