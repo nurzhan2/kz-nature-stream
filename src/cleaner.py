@@ -1,4 +1,6 @@
 """Cleaning and transformation with pandas + NumPy (only valid rows come here)."""
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -46,15 +48,35 @@ def fill_missing(df):
     return df
 
 
+COUNTRY = {"kz", "kazakhstan", "казахстан", "қазақстан", "unknown"}
+# place names come in english, russian and kazakh - bring the big ones to one spelling
+CITY = {"алматы": "almaty", "астана": "astana", "нур-султан": "astana", "целиноград": "tselinograd",
+        "караганда": "karaganda", "қарағанды": "karaganda", "шымкент": "shymkent",
+        "актау": "aktau", "aqtau": "aktau", "актобе": "aktobe", "aqtobe": "aktobe",
+        "кызылорда": "kyzylorda", "костанай": "kostanay", "павлодар": "pavlodar",
+        "усть-каменогорск": "oskemen", "өскемен": "oskemen", "конаев": "konaev",
+        "тараз": "taraz", "семей": "semey", "атырау": "atyrau", "уральск": "oral"}
+
+
+def city_of(place):
+    parts = []
+    for p in place.split(","):
+        p = re.sub(r"\b\d{6}\b|\b[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]*", "", p)  # postal + plus codes
+        p = p.strip().lower()
+        if p and p not in COUNTRY and not re.fullmatch(r"kz-[a-z]+|\d+", p):
+            parts.append(p)
+    if not parts:
+        return "unknown"
+    return CITY.get(parts[-1], parts[-1])
+
+
 def normalize_text(df):
     df["user_login"] = df["user_login"].str.strip().str.lower()
     df["common_name"] = df["common_name"].str.strip().str.title()
     df["place_guess"] = (df["place_guess"].str.strip()
                          .str.replace(r"\s+", " ", regex=True)
-                         .str.replace(r",?\s*(Kazakhstan|Казахстан|Қазақстан)$", "", regex=True)
                          .replace("", "unknown"))
-    # last part of "Medeu District, Almaty, Kazakhstan" is usually the region/city
-    df["region"] = df["place_guess"].str.split(",").str[-1].str.strip().str.lower()
+    df["region"] = df["place_guess"].map(city_of)
     return df
 
 
